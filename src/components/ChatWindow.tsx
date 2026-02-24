@@ -7,10 +7,33 @@ import { Id } from "../../convex/_generated/dataModel";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ArrowLeft, Send, ChevronDown, Trash2 } from "lucide-react";
+import { ArrowLeft, Send, ChevronDown, Trash2, Smile, ImagePlus, X } from "lucide-react";
 import { formatMessageTime } from "@/lib/formatTime";
 
 const EMOJIS = ["👍", "❤️", "😂", "😮", "😢"];
+const EMOJI_PICKER = [
+  "😀","😂","😍","🥰","😎","🤔","😅","🙏","🔥","✨",
+  "🎉","💯","👏","🫡","😭","😤","🥹","😇","🤩","😏",
+  "👀","💀","🫶","❤️","💙","💚","💛","🖤","🤝","👋",
+  "🍕","🎮","🏆","🚀","🌟","💡","📸","🎵","🌈","⚡"
+];
+
+interface MessageImageProps {
+  storageId: Id<"_storage">;
+}
+
+function MessageImage({ storageId }: MessageImageProps) {
+  const url = useQuery(api.messages.getImageUrl, { storageId });
+  if (!url) return <div className="w-48 h-32 bg-muted animate-pulse rounded-lg" />;
+  return (
+    <img
+      src={url}
+      alt="shared image"
+      className="max-w-xs max-h-64 rounded-lg object-cover cursor-pointer"
+      onClick={() => window.open(url, "_blank")}
+    />
+  );
+}
 
 interface ChatWindowProps {
   conversationId: Id<"conversations">;
@@ -26,23 +49,25 @@ export default function ChatWindow({
   const [input, setInput] = useState("");
   const [isAtBottom, setIsAtBottom] = useState(true);
   const [showScrollBtn, setShowScrollBtn] = useState(false);
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const messages = useQuery(api.messages.getMessages, { conversationId });
-  const typingUsers = useQuery(api.messages.getTypingUsers, {
-    conversationId,
-    currentUserId,
-  });
+  const typingUsers = useQuery(api.messages.getTypingUsers, { conversationId, currentUserId });
   const sendMessage = useMutation(api.messages.sendMessage);
   const deleteMessage = useMutation(api.messages.deleteMessage);
   const toggleReaction = useMutation(api.messages.toggleReaction);
   const setTyping = useMutation(api.messages.setTyping);
   const markAsRead = useMutation(api.conversations.markAsRead);
+  const generateUploadUrl = useMutation(api.messages.generateUploadUrl);
+  const sendImageMessage = useMutation(api.messages.sendImageMessage);
 
-  const conversations = useQuery(api.conversations.getUserConversations, {
-    userId: currentUserId,
-  });
+  const conversations = useQuery(api.conversations.getUserConversations, { userId: currentUserId });
   const thisConvo = conversations?.find((c) => c._id === conversationId);
   const otherUser = thisConvo?.otherUsers[0];
 
@@ -87,13 +112,10 @@ export default function ChatWindow({
     if (!input.trim()) return;
     setTyping({ conversationId, userId: currentUserId, isTyping: false });
     if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
-    await sendMessage({
-      conversationId,
-      senderId: currentUserId,
-      content: input.trim(),
-    });
+    await sendMessage({ conversationId, senderId: currentUserId, content: input.trim() });
     setInput("");
     setIsAtBottom(true);
+    setShowEmojiPicker(false);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -101,6 +123,45 @@ export default function ChatWindow({
       e.preventDefault();
       handleSend();
     }
+  };
+
+  const handleEmojiClick = (emoji: string) => {
+    setInput((prev) => prev + emoji);
+  };
+
+  const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImageFile(file);
+    setImagePreview(URL.createObjectURL(file));
+  };
+
+  const handleImageSend = async () => {
+    if (!imageFile) return;
+    setUploading(true);
+    try {
+      const uploadUrl = await generateUploadUrl();
+      const result = await fetch(uploadUrl, {
+        method: "POST",
+        headers: { "Content-Type": imageFile.type },
+        body: imageFile,
+      });
+      const { storageId } = await result.json();
+      await sendImageMessage({ conversationId, senderId: currentUserId, storageId });
+      setImagePreview(null);
+      setImageFile(null);
+      setIsAtBottom(true);
+    } catch (err) {
+      console.error("Upload failed", err);
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const cancelImage = () => {
+    setImagePreview(null);
+    setImageFile(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
   return (
@@ -117,17 +178,11 @@ export default function ChatWindow({
                 <AvatarImage src={otherUser.imageUrl} />
                 <AvatarFallback>{otherUser.name[0]}</AvatarFallback>
               </Avatar>
-              <span
-                className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-background ${
-                  otherUser.isOnline ? "bg-green-500" : "bg-gray-400"
-                }`}
-              />
+              <span className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-background ${otherUser.isOnline ? "bg-green-500" : "bg-gray-400"}`} />
             </div>
             <div>
               <p className="font-semibold text-sm">{otherUser.name}</p>
-              <p className="text-xs text-muted-foreground">
-                {otherUser.isOnline ? "Online" : "Offline"}
-              </p>
+              <p className="text-xs text-muted-foreground">{otherUser.isOnline ? "Online" : "Offline"}</p>
             </div>
           </>
         ) : (
@@ -136,11 +191,7 @@ export default function ChatWindow({
       </div>
 
       {/* Messages */}
-      <div
-        ref={scrollRef}
-        onScroll={handleScroll}
-        className="flex-1 overflow-y-auto p-4 space-y-1"
-      >
+      <div ref={scrollRef} onScroll={handleScroll} className="flex-1 overflow-y-auto p-4 space-y-1">
         {messages === undefined ? (
           <div className="space-y-4">
             {[...Array(5)].map((_, i) => (
@@ -164,22 +215,20 @@ export default function ChatWindow({
             });
 
             return (
-              <div
-                key={msg._id}
-                className={`flex flex-col ${isMe ? "items-end" : "items-start"} group`}
-              >
+              <div key={msg._id} className={`flex flex-col ${isMe ? "items-end" : "items-start"} group`}>
                 <div className={`flex items-end gap-2 ${isMe ? "flex-row-reverse" : ""}`}>
-                  <div
-                    className={`max-w-xs lg:max-w-md px-4 py-2 rounded-2xl text-sm ${
-                      msg.isDeleted
-                        ? "bg-muted text-muted-foreground italic"
-                        : isMe
-                        ? "bg-primary text-primary-foreground"
-                        : "bg-muted"
-                    }`}
-                  >
-                    {msg.isDeleted ? "This message was deleted" : msg.content}
-                  </div>
+                  {/* Message bubble */}
+                  {msg.isDeleted ? (
+                    <div className="max-w-xs lg:max-w-md px-4 py-2 rounded-2xl text-sm bg-muted text-muted-foreground italic">
+                      This message was deleted
+                    </div>
+                  ) : msg.imageStorageId ? (
+                    <MessageImage storageId={msg.imageStorageId} />
+                  ) : (
+                    <div className={`max-w-xs lg:max-w-md px-4 py-2 rounded-2xl text-sm ${isMe ? "bg-primary text-primary-foreground" : "bg-muted"}`}>
+                      {msg.content}
+                    </div>
+                  )}
 
                   {isMe && !msg.isDeleted && (
                     <button
@@ -197,35 +246,18 @@ export default function ChatWindow({
                       {EMOJIS.map((emoji) => (
                         <button
                           key={emoji}
-                          onClick={() =>
-                            toggleReaction({
-                              messageId: msg._id,
-                              userId: currentUserId,
-                              emoji,
-                            })
-                          }
+                          onClick={() => toggleReaction({ messageId: msg._id, userId: currentUserId, emoji })}
                           className="text-xs hover:scale-125 transition-transform"
                         >
                           {emoji}
                         </button>
                       ))}
                     </div>
-
                     {Object.entries(reactionMap).map(([emoji, users]) => (
                       <button
                         key={emoji}
-                        onClick={() =>
-                          toggleReaction({
-                            messageId: msg._id,
-                            userId: currentUserId,
-                            emoji,
-                          })
-                        }
-                        className={`text-xs px-2 py-0.5 rounded-full border flex items-center gap-1 ${
-                          users.includes(currentUserId)
-                            ? "bg-primary/10 border-primary/30"
-                            : "bg-muted border-muted-foreground/20"
-                        }`}
+                        onClick={() => toggleReaction({ messageId: msg._id, userId: currentUserId, emoji })}
+                        className={`text-xs px-2 py-0.5 rounded-full border flex items-center gap-1 ${users.includes(currentUserId) ? "bg-primary/10 border-primary/30" : "bg-muted border-muted-foreground/20"}`}
                       >
                         {emoji} {users.length}
                       </button>
@@ -241,7 +273,6 @@ export default function ChatWindow({
           })
         )}
 
-        {/* Typing indicator */}
         {typingUsers && typingUsers.length > 0 && (
           <div className="flex items-center gap-2 text-muted-foreground text-sm">
             <div className="flex gap-1">
@@ -254,7 +285,7 @@ export default function ChatWindow({
         )}
       </div>
 
-      {/* Scroll to bottom button */}
+      {/* Scroll button */}
       {showScrollBtn && (
         <div className="absolute bottom-20 right-6">
           <Button size="sm" onClick={scrollToBottom} className="rounded-full shadow-lg gap-1">
@@ -264,8 +295,62 @@ export default function ChatWindow({
         </div>
       )}
 
+      {/* Image preview */}
+      {imagePreview && (
+        <div className="px-4 py-2 border-t flex items-center gap-3">
+          <img src={imagePreview} alt="preview" className="h-20 w-20 object-cover rounded-lg" />
+          <div className="flex gap-2">
+            <Button onClick={handleImageSend} disabled={uploading} size="sm">
+              {uploading ? "Sending..." : "Send Photo"}
+            </Button>
+            <Button onClick={cancelImage} variant="ghost" size="sm">
+              <X className="w-4 h-4" />
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Emoji picker */}
+      {showEmojiPicker && (
+        <div className="absolute bottom-16 left-4 bg-background border rounded-xl shadow-lg p-3 grid grid-cols-10 gap-1 z-10">
+          {EMOJI_PICKER.map((emoji) => (
+            <button
+              key={emoji}
+              onClick={() => handleEmojiClick(emoji)}
+              className="text-xl hover:scale-125 transition-transform p-1"
+            >
+              {emoji}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* Input */}
-      <div className="p-4 border-t flex gap-2">
+      <div className="p-4 border-t flex gap-2 items-center">
+        {/* Hidden file input */}
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          onChange={handleImageSelect}
+          className="hidden"
+        />
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => fileInputRef.current?.click()}
+          className="flex-shrink-0"
+        >
+          <ImagePlus className="w-5 h-5" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => setShowEmojiPicker((prev) => !prev)}
+          className="flex-shrink-0"
+        >
+          <Smile className="w-5 h-5" />
+        </Button>
         <Input
           value={input}
           onChange={handleInputChange}

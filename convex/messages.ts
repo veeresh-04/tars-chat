@@ -143,3 +143,40 @@ export const markAsRead = mutation({
     }
   },
 });
+
+export const generateUploadUrl = mutation({
+  handler: async (ctx) => {
+    return await ctx.storage.generateUploadUrl();
+  },
+});
+
+export const sendImageMessage = mutation({
+  args: {
+    conversationId: v.id("conversations"),
+    senderId: v.string(),
+    storageId: v.id("_storage"),
+  },
+  handler: async (ctx, args) => {
+    const msgId = await ctx.db.insert("messages", {
+      conversationId: args.conversationId,
+      senderId: args.senderId,
+      content: "",
+      isDeleted: false,
+      reactions: [],
+      imageStorageId: args.storageId,
+    });
+
+    await ctx.db.patch(args.conversationId, {
+      lastMessageTime: Date.now(),
+    });
+
+    return msgId;
+  },
+});
+
+export const getImageUrl = query({
+  args: { storageId: v.id("_storage") },
+  handler: async (ctx, args) => {
+    return await ctx.storage.getUrl(args.storageId);
+  },
+});

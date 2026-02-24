@@ -20,12 +20,13 @@ export default defineSchema({
 
   messages: defineTable({
     conversationId: v.id("conversations"),
-    senderId: v.string(), // clerkId
+    senderId: v.string(),
     content: v.string(),
     isDeleted: v.boolean(),
     reactions: v.array(
       v.object({ emoji: v.string(), userId: v.string() })
     ),
+    imageStorageId: v.optional(v.id("_storage")),
   }).index("by_conversation", ["conversationId"]),
 
   typingIndicators: defineTable({
