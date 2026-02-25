@@ -3,13 +3,16 @@
 import { useState } from "react";
 import { useUser, UserButton } from "@clerk/nextjs";
 import { useQuery } from "convex/react";
+import { useTheme } from "next-themes";
 import { api } from "../../convex/_generated/api";
 import { Id } from "../../convex/_generated/dataModel";
 import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Search, MessageSquare } from "lucide-react";
+import { Search, MessageSquare, Moon, Sun, Users } from "lucide-react";
 import { formatMessageTime } from "@/lib/formatTime";
+import CreateGroupDialog from "./CreateGroupDialog";
 
 interface SidebarProps {
   currentUserId: string;
@@ -25,6 +28,8 @@ export default function Sidebar({
   onSelectConversation,
 }: SidebarProps) {
   const [search, setSearch] = useState("");
+  const [showGroupDialog, setShowGroupDialog] = useState(false);
+  const { theme, setTheme } = useTheme();
 
   const allUsers = useQuery(api.users.getAllUsers, { currentClerkId: currentUserId });
   const conversations = useQuery(api.conversations.getUserConversations, { userId: currentUserId });
@@ -42,11 +47,29 @@ export default function Sidebar({
         <div className="flex items-center gap-2">
           <MessageSquare className="w-5 h-5 text-primary" />
           <div>
-            <span className="font-semibold text-lg">Tars Chat </span>
-              <p className="text-xs text-muted-foreground">by Veeresh </p>
+            <span className="font-semibold text-lg">Tars Chat</span>
+            <p className="text-xs text-muted-foreground">by Veeresh</p>
           </div>
         </div>
-        <UserButton afterSignOutUrl="/sign-in" />
+        <div className="flex items-center gap-1">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setShowGroupDialog(true)}
+            title="Create group chat"
+          >
+            <Users className="w-4 h-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+            title="Toggle dark mode"
+          >
+            {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          </Button>
+          <UserButton afterSignOutUrl="/sign-in" />
+        </div>
       </div>
 
       {/* Search */}
@@ -141,7 +164,9 @@ export default function Sidebar({
                     <div className="relative flex-shrink-0">
                       <Avatar className="w-11 h-11">
                         <AvatarImage src={displayImage} />
-                        <AvatarFallback>{displayName?.[0] || "?"}</AvatarFallback>
+                        <AvatarFallback>
+                          {convo.isGroup ? <Users className="w-5 h-5" /> : displayName?.[0] || "?"}
+                        </AvatarFallback>
                       </Avatar>
                       {!convo.isGroup && (
                         <span
@@ -165,7 +190,7 @@ export default function Sidebar({
                           {convo.lastMessage
                             ? convo.lastMessage.isDeleted
                               ? "This message was deleted"
-                              : convo.lastMessage.content
+                              : convo.lastMessage.content || "📷 Photo"
                             : "No messages yet"}
                         </p>
                         {convo.unreadCount > 0 && (
@@ -182,6 +207,16 @@ export default function Sidebar({
           </div>
         )}
       </div>
+
+      <CreateGroupDialog
+        open={showGroupDialog}
+        onClose={() => setShowGroupDialog(false)}
+        currentUserId={currentUserId}
+        onGroupCreated={(id: Id<"conversations">) =>{
+          onSelectConversation(id);
+          setShowGroupDialog(false);
+        }}
+      />
     </div>
   );
 }

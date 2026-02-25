@@ -7,8 +7,9 @@ import { Id } from "../../convex/_generated/dataModel";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ArrowLeft, Send, ChevronDown, Trash2, Smile, ImagePlus, X } from "lucide-react";
+import { ArrowLeft, Send, ChevronDown, Trash2, Smile, ImagePlus, X, Reply, Check, CheckCheck,Users } from "lucide-react";
 import { formatMessageTime } from "@/lib/formatTime";
+
 
 const EMOJIS = ["👍", "❤️", "😂", "😮", "😢"];
 const EMOJI_PICKER = [
@@ -53,12 +54,14 @@ export default function ChatWindow({
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [replyTo, setReplyTo] = useState<{ id: Id<"messages">; content: string; senderName: string } | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const messages = useQuery(api.messages.getMessages, { conversationId });
   const typingUsers = useQuery(api.messages.getTypingUsers, { conversationId, currentUserId });
+  const readReceipts = useQuery(api.conversations.getReadReceipts, { conversationId });
   const sendMessage = useMutation(api.messages.sendMessage);
   const deleteMessage = useMutation(api.messages.deleteMessage);
   const toggleReaction = useMutation(api.messages.toggleReaction);
@@ -112,8 +115,14 @@ export default function ChatWindow({
     if (!input.trim()) return;
     setTyping({ conversationId, userId: currentUserId, isTyping: false });
     if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
-    await sendMessage({ conversationId, senderId: currentUserId, content: input.trim() });
+    await sendMessage({
+      conversationId,
+      senderId: currentUserId,
+      content: input.trim(),
+      replyToId: replyTo?.id,
+    });
     setInput("");
+    setReplyTo(null);
     setIsAtBottom(true);
     setShowEmojiPicker(false);
   };
@@ -123,6 +132,7 @@ export default function ChatWindow({
       e.preventDefault();
       handleSend();
     }
+    if (e.key === "Escape") setReplyTo(null);
   };
 
   const handleEmojiClick = (emoji: string) => {
@@ -164,6 +174,8 @@ export default function ChatWindow({
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
+  const messagesMap = new Map(messages?.map((m) => [m._id, m]));
+
   return (
     <div className="flex flex-col h-full relative">
       {/* Header */}
@@ -171,18 +183,28 @@ export default function ChatWindow({
         <Button variant="ghost" size="icon" onClick={onBack} className="md:hidden">
           <ArrowLeft className="w-5 h-5" />
         </Button>
-        {otherUser ? (
+        {thisConvo ? (
           <>
             <div className="relative">
               <Avatar className="w-10 h-10">
-                <AvatarImage src={otherUser.imageUrl} />
-                <AvatarFallback>{otherUser.name[0]}</AvatarFallback>
+                <AvatarImage src={!thisConvo.isGroup ? otherUser?.imageUrl : ""} />
+                <AvatarFallback>
+                  {thisConvo.isGroup ? <Users className="w-5 h-5" /> : otherUser?.name[0]}
+                </AvatarFallback>
               </Avatar>
-              <span className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-background ${otherUser.isOnline ? "bg-green-500" : "bg-gray-400"}`} />
+              {!thisConvo.isGroup && (
+                <span className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-background ${otherUser?.isOnline ? "bg-green-500" : "bg-gray-400"}`} />
+              )}
             </div>
             <div>
-              <p className="font-semibold text-sm">{otherUser.name}</p>
-              <p className="text-xs text-muted-foreground">{otherUser.isOnline ? "Online" : "Offline"}</p>
+              <p className="font-semibold text-sm">
+                {thisConvo.isGroup ? thisConvo.groupName : otherUser?.name}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {thisConvo.isGroup
+                  ? `${thisConvo.participants.length} members`
+                  : otherUser?.isOnline ? "Online" : "Offline"}
+              </p>
             </div>
           </>
         ) : (
@@ -213,9 +235,21 @@ export default function ChatWindow({
               if (!reactionMap[r.emoji]) reactionMap[r.emoji] = [];
               reactionMap[r.emoji].push(r.userId);
             });
+            const repliedMsg = msg.replyToId ? messagesMap.get(msg.replyToId) : null;
+            const isSeen = readReceipts?.some(
+              (r) => r.userId !== currentUserId && r.lastReadTime >= msg._creationTime
+            );
 
             return (
               <div key={msg._id} className={`flex flex-col ${isMe ? "items-end" : "items-start"} group`}>
+                {/* Reply preview */}
+                {repliedMsg && (
+                  <div className={`text-xs px-3 py-1 mb-1 rounded-lg border-l-2 border-primary bg-muted/50 max-w-xs truncate ${isMe ? "self-end" : "self-start"}`}>
+                    <span className="font-medium">{repliedMsg.senderId === currentUserId ? "You" : otherUser?.name}</span>
+                    <p className="truncate text-muted-foreground">{repliedMsg.isDeleted ? "Deleted message" : repliedMsg.content || "📷 Photo"}</p>
+                  </div>
+                )}
+
                 <div className={`flex items-end gap-2 ${isMe ? "flex-row-reverse" : ""}`}>
                   {/* Message bubble */}
                   {msg.isDeleted ? (
@@ -230,16 +264,32 @@ export default function ChatWindow({
                     </div>
                   )}
 
-                  {isMe && !msg.isDeleted && (
-                    <button
-                      onClick={() => deleteMessage({ messageId: msg._id })}
-                      className="opacity-0 group-hover:opacity-100 transition-opacity p-1 text-muted-foreground hover:text-destructive"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                    </button>
+                  {/* Action buttons on hover */}
+                  {!msg.isDeleted && (
+                    <div className={`opacity-0 group-hover:opacity-100 transition-opacity flex gap-1 ${isMe ? "flex-row-reverse" : ""}`}>
+                      <button
+                        onClick={() => setReplyTo({
+                          id: msg._id,
+                          content: msg.content || "📷 Photo",
+                          senderName: msg.senderId === currentUserId ? "You" : otherUser?.name || "User",
+                        })}
+                        className="p-1 text-muted-foreground hover:text-primary"
+                      >
+                        <Reply className="w-3 h-3" />
+                      </button>
+                      {isMe && (
+                        <button
+                          onClick={() => deleteMessage({ messageId: msg._id })}
+                          className="p-1 text-muted-foreground hover:text-destructive"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
 
+                {/* Reactions */}
                 {!msg.isDeleted && (
                   <div className={`flex gap-1 mt-1 flex-wrap ${isMe ? "justify-end" : ""}`}>
                     <div className="opacity-0 group-hover:opacity-100 transition-opacity flex gap-1">
@@ -265,14 +315,23 @@ export default function ChatWindow({
                   </div>
                 )}
 
-                <span className="text-xs text-muted-foreground mt-1 px-1">
-                  {formatMessageTime(msg._creationTime)}
-                </span>
+                {/* Timestamp + read receipt */}
+                <div className="flex items-center gap-1 mt-1 px-1">
+                  <span className="text-xs text-muted-foreground">
+                    {formatMessageTime(msg._creationTime)}
+                  </span>
+                  {isMe && !msg.isDeleted && (
+                    isSeen
+                      ? <CheckCheck className="w-3 h-3 text-blue-500" />
+                      : <Check className="w-3 h-3 text-muted-foreground" />
+                  )}
+                </div>
               </div>
             );
           })
         )}
 
+        {/* Typing indicator */}
         {typingUsers && typingUsers.length > 0 && (
           <div className="flex items-center gap-2 text-muted-foreground text-sm">
             <div className="flex gap-1">
@@ -292,6 +351,22 @@ export default function ChatWindow({
             <ChevronDown className="w-4 h-4" />
             New messages
           </Button>
+        </div>
+      )}
+
+      {/* Reply preview bar */}
+      {replyTo && (
+        <div className="px-4 py-2 border-t flex items-center justify-between bg-muted/30">
+          <div className="flex items-center gap-2">
+            <Reply className="w-4 h-4 text-primary" />
+            <div>
+              <p className="text-xs font-medium text-primary">{replyTo.senderName}</p>
+              <p className="text-xs text-muted-foreground truncate max-w-xs">{replyTo.content}</p>
+            </div>
+          </div>
+          <button onClick={() => setReplyTo(null)} className="text-muted-foreground hover:text-foreground">
+            <X className="w-4 h-4" />
+          </button>
         </div>
       )}
 
@@ -327,35 +402,18 @@ export default function ChatWindow({
 
       {/* Input */}
       <div className="p-4 border-t flex gap-2 items-center">
-        {/* Hidden file input */}
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/*"
-          onChange={handleImageSelect}
-          className="hidden"
-        />
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => fileInputRef.current?.click()}
-          className="flex-shrink-0"
-        >
+        <input ref={fileInputRef} type="file" accept="image/*" onChange={handleImageSelect} className="hidden" />
+        <Button variant="ghost" size="icon" onClick={() => fileInputRef.current?.click()} className="flex-shrink-0">
           <ImagePlus className="w-5 h-5" />
         </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => setShowEmojiPicker((prev) => !prev)}
-          className="flex-shrink-0"
-        >
+        <Button variant="ghost" size="icon" onClick={() => setShowEmojiPicker((prev) => !prev)} className="flex-shrink-0">
           <Smile className="w-5 h-5" />
         </Button>
         <Input
           value={input}
           onChange={handleInputChange}
           onKeyDown={handleKeyDown}
-          placeholder="Type a message..."
+          placeholder={replyTo ? `Replying to ${replyTo.senderName}...` : "Type a message..."}
           className="flex-1"
         />
         <Button onClick={handleSend} disabled={!input.trim()} size="icon">

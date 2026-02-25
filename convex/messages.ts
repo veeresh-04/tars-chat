@@ -6,6 +6,7 @@ export const sendMessage = mutation({
     conversationId: v.id("conversations"),
     senderId: v.string(),
     content: v.string(),
+    replyToId: v.optional(v.id("messages")),
   },
   handler: async (ctx, args) => {
     const msgId = await ctx.db.insert("messages", {
@@ -14,6 +15,7 @@ export const sendMessage = mutation({
       content: args.content,
       isDeleted: false,
       reactions: [],
+      replyToId: args.replyToId,
     });
 
     await ctx.db.patch(args.conversationId, {

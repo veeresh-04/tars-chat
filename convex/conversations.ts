@@ -121,3 +121,29 @@ export const markAsRead = mutation({
     }
   },
 });
+export const getReadReceipts = query({
+  args: { conversationId: v.id("conversations") },
+  handler: async (ctx, args) => {
+    return await ctx.db
+      .query("readReceipts")
+      .withIndex("by_conversation_user", (q) =>
+        q.eq("conversationId", args.conversationId)
+      )
+      .collect();
+  },
+});
+export const createGroupConversation = mutation({
+  args: {
+    creatorId: v.string(),
+    memberIds: v.array(v.string()),
+    groupName: v.string(),
+  },
+  handler: async (ctx, args) => {
+    return await ctx.db.insert("conversations", {
+      participants: [args.creatorId, ...args.memberIds],
+      isGroup: true,
+      groupName: args.groupName,
+      lastMessageTime: Date.now(),
+    });
+  },
+});
