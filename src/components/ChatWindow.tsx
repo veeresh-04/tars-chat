@@ -7,9 +7,9 @@ import { Id } from "../../convex/_generated/dataModel";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ArrowLeft, Send, ChevronDown, Trash2, Smile, ImagePlus, X, Reply, Check, CheckCheck,Users } from "lucide-react";
-import { formatMessageTime } from "@/lib/formatTime";
-
+import { ArrowLeft, Send, ChevronDown, Trash2, Smile, ImagePlus, X, Reply, Check, CheckCheck, Users } from "lucide-react";
+import { formatLastSeen, formatMessageTime } from "@/lib/formatTime";
+import UserProfileDialog from "./UserProfileDialog";
 
 const EMOJIS = ["👍", "❤️", "😂", "😮", "😢"];
 const EMOJI_PICKER = [
@@ -55,6 +55,7 @@ export default function ChatWindow({
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [replyTo, setReplyTo] = useState<{ id: Id<"messages">; content: string; senderName: string } | null>(null);
+  const [showProfile, setShowProfile] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -185,27 +186,36 @@ export default function ChatWindow({
         </Button>
         {thisConvo ? (
           <>
-            <div className="relative">
-              <Avatar className="w-10 h-10">
-                <AvatarImage src={!thisConvo.isGroup ? otherUser?.imageUrl : ""} />
-                <AvatarFallback>
-                  {thisConvo.isGroup ? <Users className="w-5 h-5" /> : otherUser?.name[0]}
-                </AvatarFallback>
-              </Avatar>
-              {!thisConvo.isGroup && (
-                <span className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-background ${otherUser?.isOnline ? "bg-green-500" : "bg-gray-400"}`} />
-              )}
-            </div>
-            <div>
-              <p className="font-semibold text-sm">
-                {thisConvo.isGroup ? thisConvo.groupName : otherUser?.name}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {thisConvo.isGroup
-                  ? `${thisConvo.participants.length} members`
-                  : otherUser?.isOnline ? "Online" : "Offline"}
-              </p>
-            </div>
+            <button
+              onClick={() => !thisConvo.isGroup && setShowProfile(true)}
+              className={`flex items-center gap-3 ${!thisConvo.isGroup ? "hover:opacity-80 cursor-pointer" : "cursor-default"} transition-opacity`}
+            >
+              <div className="relative">
+                <Avatar className="w-10 h-10">
+                  <AvatarImage src={!thisConvo.isGroup ? otherUser?.imageUrl : undefined} />
+                  <AvatarFallback>
+                    {thisConvo.isGroup ? <Users className="w-5 h-5" /> : otherUser?.name[0]}
+                  </AvatarFallback>
+                </Avatar>
+                {!thisConvo.isGroup && (
+                  <span className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-background ${otherUser?.isOnline ? "bg-green-500" : "bg-gray-400"}`} />
+                )}
+              </div>
+              <div className="text-left">
+                <p className="font-semibold text-sm">
+                  {thisConvo.isGroup ? thisConvo.groupName : otherUser?.name}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {thisConvo.isGroup
+                    ? `${thisConvo.participants.length} members`
+                    : otherUser?.isOnline
+                    ? "Online"
+                    : otherUser?.lastSeen
+                    ? formatLastSeen(otherUser.lastSeen)
+                    : "Offline"}
+                </p>
+              </div>
+            </button>
           </>
         ) : (
           <div className="h-10 w-32 bg-muted animate-pulse rounded" />
@@ -251,7 +261,6 @@ export default function ChatWindow({
                 )}
 
                 <div className={`flex items-end gap-2 ${isMe ? "flex-row-reverse" : ""}`}>
-                  {/* Message bubble */}
                   {msg.isDeleted ? (
                     <div className="max-w-xs lg:max-w-md px-4 py-2 rounded-2xl text-sm bg-muted text-muted-foreground italic">
                       This message was deleted
@@ -264,7 +273,6 @@ export default function ChatWindow({
                     </div>
                   )}
 
-                  {/* Action buttons on hover */}
                   {!msg.isDeleted && (
                     <div className={`opacity-0 group-hover:opacity-100 transition-opacity flex gap-1 ${isMe ? "flex-row-reverse" : ""}`}>
                       <button
@@ -289,7 +297,6 @@ export default function ChatWindow({
                   )}
                 </div>
 
-                {/* Reactions */}
                 {!msg.isDeleted && (
                   <div className={`flex gap-1 mt-1 flex-wrap ${isMe ? "justify-end" : ""}`}>
                     <div className="opacity-0 group-hover:opacity-100 transition-opacity flex gap-1">
@@ -315,7 +322,6 @@ export default function ChatWindow({
                   </div>
                 )}
 
-                {/* Timestamp + read receipt */}
                 <div className="flex items-center gap-1 mt-1 px-1">
                   <span className="text-xs text-muted-foreground">
                     {formatMessageTime(msg._creationTime)}
@@ -331,7 +337,6 @@ export default function ChatWindow({
           })
         )}
 
-        {/* Typing indicator */}
         {typingUsers && typingUsers.length > 0 && (
           <div className="flex items-center gap-2 text-muted-foreground text-sm">
             <div className="flex gap-1">
@@ -420,6 +425,16 @@ export default function ChatWindow({
           <Send className="w-4 h-4" />
         </Button>
       </div>
+
+      {/* User Profile Dialog */}
+      {!thisConvo?.isGroup && otherUser && (
+        <UserProfileDialog
+          open={showProfile}
+          onClose={() => setShowProfile(false)}
+          targetClerkId={otherUser.clerkId}
+          currentUserId={currentUserId}
+        />
+      )}
     </div>
   );
 }

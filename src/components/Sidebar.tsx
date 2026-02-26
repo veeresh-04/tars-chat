@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Search, MessageSquare, Moon, Sun, Users } from "lucide-react";
-import { formatMessageTime } from "@/lib/formatTime";
+import { formatMessageTime, formatLastSeen } from "@/lib/formatTime";
 import CreateGroupDialog from "./CreateGroupDialog";
 
 interface SidebarProps {
@@ -115,7 +115,9 @@ export default function Sidebar({
                   </div>
                   <div>
                     <p className="font-medium text-sm">{u.name}</p>
-                    <p className="text-xs text-muted-foreground">{u.email}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {u.isOnline ? "Online" : formatLastSeen(u.lastSeen)}
+                    </p>
                   </div>
                 </button>
               ))
@@ -149,7 +151,7 @@ export default function Sidebar({
                 const displayName = convo.isGroup
                   ? convo.groupName
                   : convo.otherUsers[0]?.name || "Unknown";
-                const displayImage = convo.otherUsers[0]?.imageUrl || "";
+                const displayImage = convo.otherUsers[0]?.imageUrl;
                 const isOnline = !convo.isGroup && convo.otherUsers[0]?.isOnline;
                 const isActive = convo._id === activeConversationId;
 
@@ -212,7 +214,7 @@ export default function Sidebar({
         open={showGroupDialog}
         onClose={() => setShowGroupDialog(false)}
         currentUserId={currentUserId}
-        onGroupCreated={(id: Id<"conversations">) =>{
+        onGroupCreated={(id: Id<"conversations">) => {
           onSelectConversation(id);
           setShowGroupDialog(false);
         }}

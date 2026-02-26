@@ -66,3 +66,36 @@ export const getUserByClerkId = query({
       .first();
   },
 });
+export const updateBio = mutation({
+  args: { clerkId: v.string(), bio: v.string() },
+  handler: async (ctx, args) => {
+    const user = await ctx.db
+      .query("users")
+      .withIndex("by_clerk_id", (q) => q.eq("clerkId", args.clerkId))
+      .first();
+    if (user) {
+      await ctx.db.patch(user._id, { bio: args.bio });
+    }
+  },
+});
+
+export const getSharedPhotos = query({
+  args: { userId: v.string(), otherUserId: v.string() },
+  handler: async (ctx, args) => {
+    const all = await ctx.db.query("conversations").collect();
+    const convo = all.find(
+      (c) =>
+        !c.isGroup &&
+        c.participants.includes(args.userId) &&
+        c.participants.includes(args.otherUserId)
+    );
+    if (!convo) return [];
+
+    const messages = await ctx.db
+      .query("messages")
+      .withIndex("by_conversation", (q) => q.eq("conversationId", convo._id))
+      .collect();
+
+    return messages.filter((m) => m.imageStorageId && !m.isDeleted);
+  },
+});

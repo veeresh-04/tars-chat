@@ -3,13 +3,14 @@ import { v } from "convex/values";
 
 export default defineSchema({
   users: defineTable({
-    clerkId: v.string(),
-    name: v.string(),
-    email: v.string(),
-    imageUrl: v.string(),
-    isOnline: v.boolean(),
-    lastSeen: v.number(),
-  }).index("by_clerk_id", ["clerkId"]),
+  clerkId: v.string(),
+  name: v.string(),
+  email: v.string(),
+  imageUrl: v.string(),
+  isOnline: v.boolean(),
+  lastSeen: v.number(),
+  bio: v.optional(v.string()),
+}).index("by_clerk_id", ["clerkId"]),
 
   conversations: defineTable({
     participants: v.array(v.string()), // clerkIds
