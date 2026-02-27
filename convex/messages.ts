@@ -15,6 +15,128 @@ export const sendMessage = mutation({
       content: args.content,
       isDeleted: false,
       reactions: [],
+      messageType: "text",
+      isEncrypted: false,
+      replyToId: args.replyToId,
+    });
+
+    await ctx.db.patch(args.conversationId, {
+      lastMessageTime: Date.now(),
+    });
+
+    return msgId;
+  },
+});
+
+/**
+ * Send an encrypted text message
+ * The message content should be pre-encrypted on the client
+ */
+export const sendEncryptedMessage = mutation({
+  args: {
+    conversationId: v.id("conversations"),
+    senderId: v.string(),
+    encryptedContent: v.string(),
+    nonce: v.string(),
+    replyToId: v.optional(v.id("messages")),
+  },
+  handler: async (ctx, args) => {
+    // Validate inputs
+    if (!args.encryptedContent || !args.nonce) {
+      throw new Error("Invalid encrypted message data");
+    }
+
+    const msgId = await ctx.db.insert("messages", {
+      conversationId: args.conversationId,
+      senderId: args.senderId,
+      content: "", // Empty for encrypted messages
+      encryptedContent: args.encryptedContent,
+      encryptionNonce: args.nonce,
+      isDeleted: false,
+      reactions: [],
+      messageType: "text",
+      isEncrypted: true,
+      replyToId: args.replyToId,
+    });
+
+    await ctx.db.patch(args.conversationId, {
+      lastMessageTime: Date.now(),
+    });
+
+    return msgId;
+  },
+});
+
+/**
+ * Send a voice message
+ * Audio is pre-uploaded to storage
+ */
+export const sendVoiceMessage = mutation({
+  args: {
+    conversationId: v.id("conversations"),
+    senderId: v.string(),
+    audioStorageId: v.id("_storage"),
+    audioDuration: v.number(),
+    replyToId: v.optional(v.id("messages")),
+  },
+  handler: async (ctx, args) => {
+    // Validate duration
+    if (args.audioDuration <= 0 || args.audioDuration > 300000) {
+      // Max 5 minutes
+      throw new Error("Invalid audio duration. Must be between 0ms and 5 minutes");
+    }
+
+    const msgId = await ctx.db.insert("messages", {
+      conversationId: args.conversationId,
+      senderId: args.senderId,
+      content: "",
+      audioStorageId: args.audioStorageId,
+      audioDuration: args.audioDuration,
+      isDeleted: false,
+      reactions: [],
+      messageType: "audio",
+      isEncrypted: false,
+      replyToId: args.replyToId,
+    });
+
+    await ctx.db.patch(args.conversationId, {
+      lastMessageTime: Date.now(),
+    });
+
+    return msgId;
+  },
+});
+
+/**
+ * Send an encrypted voice message
+ */
+export const sendEncryptedVoiceMessage = mutation({
+  args: {
+    conversationId: v.id("conversations"),
+    senderId: v.string(),
+    audioStorageId: v.id("_storage"),
+    audioDuration: v.number(),
+    encryptedContent: v.optional(v.string()),
+    nonce: v.optional(v.string()),
+    replyToId: v.optional(v.id("messages")),
+  },
+  handler: async (ctx, args) => {
+    // Validate duration
+    if (args.audioDuration <= 0 || args.audioDuration > 300000) {
+      throw new Error("Invalid audio duration. Must be between 0ms and 5 minutes");
+    }
+
+    const msgId = await ctx.db.insert("messages", {
+      conversationId: args.conversationId,
+      senderId: args.senderId,
+      content: "",
+      audioStorageId: args.audioStorageId,
+      audioDuration: args.audioDuration,
+      encryptedContent: args.encryptedContent,
+      isDeleted: false,
+      reactions: [],
+      messageType: "audio",
+      isEncrypted: !!args.encryptedContent,
       replyToId: args.replyToId,
     });
 
@@ -165,6 +287,8 @@ export const sendImageMessage = mutation({
       content: "",
       isDeleted: false,
       reactions: [],
+      messageType: "image",
+      isEncrypted: false,
       imageStorageId: args.storageId,
     });
 
@@ -180,5 +304,44 @@ export const getImageUrl = query({
   args: { storageId: v.id("_storage") },
   handler: async (ctx, args) => {
     return await ctx.storage.getUrl(args.storageId);
+  },
+});
+
+/**
+ * Get audio URL from storage
+ */
+export const getAudioUrl = query({
+  args: { storageId: v.id("_storage") },
+  handler: async (ctx, args) => {
+    try {
+      console.log('[getAudioUrl] Getting URL for storage ID:', args.storageId);
+      const url = await ctx.storage.getUrl(args.storageId);
+      console.log('[getAudioUrl] Got URL:', url);
+      return url;
+    } catch (e) {
+      console.error("[getAudioUrl] Error getting audio URL:", e, "for storageId:", args.storageId);
+      throw new Error(`Failed to retrieve audio URL: ${e instanceof Error ? e.message : "Unknown error"}`);
+    }
+  },
+});
+
+/**
+ * Get encryption key for a conversation
+ */
+export const getConversationEncryptionKey = query({
+  args: { conversationId: v.id("conversations") },
+  handler: async (ctx, args) => {
+    const conversation = await ctx.db.get(args.conversationId);
+
+    if (!conversation) {
+      throw new Error("Conversation not found");
+    }
+
+    // Return null if encryption key doesn't exist (for backward compatibility with existing conversations)
+    if (!("encryptionKey" in conversation) || !conversation.encryptionKey) {
+      return { key: null };
+    }
+
+    return { key: conversation.encryptionKey };
   },
 });

@@ -5,6 +5,7 @@ export const getOrCreateConversation = mutation({
   args: {
     currentUserId: v.string(),
     otherUserId: v.string(),
+    encryptionKey: v.string(),
   },
   handler: async (ctx, args) => {
     const all = await ctx.db.query("conversations").collect();
@@ -20,6 +21,25 @@ export const getOrCreateConversation = mutation({
       participants: [args.currentUserId, args.otherUserId],
       isGroup: false,
       lastMessageTime: Date.now(),
+      encryptionKey: args.encryptionKey,
+    });
+  },
+});
+
+export const createGroupConversation = mutation({
+  args: {
+    creatorId: v.string(),
+    memberIds: v.array(v.string()),
+    groupName: v.string(),
+    encryptionKey: v.string(),
+  },
+  handler: async (ctx, args) => {
+    return await ctx.db.insert("conversations", {
+      participants: [args.creatorId, ...args.memberIds],
+      isGroup: true,
+      groupName: args.groupName,
+      lastMessageTime: Date.now(),
+      encryptionKey: args.encryptionKey,
     });
   },
 });
@@ -97,6 +117,7 @@ export const getUserConversations = query({
     );
   },
 });
+
 export const markAsRead = mutation({
   args: {
     conversationId: v.id("conversations"),
@@ -121,6 +142,7 @@ export const markAsRead = mutation({
     }
   },
 });
+
 export const getReadReceipts = query({
   args: { conversationId: v.id("conversations") },
   handler: async (ctx, args) => {
@@ -132,18 +154,14 @@ export const getReadReceipts = query({
       .collect();
   },
 });
-export const createGroupConversation = mutation({
-  args: {
-    creatorId: v.string(),
-    memberIds: v.array(v.string()),
-    groupName: v.string(),
-  },
+
+export const getConversationById = query({
+  args: { conversationId: v.string() },
   handler: async (ctx, args) => {
-    return await ctx.db.insert("conversations", {
-      participants: [args.creatorId, ...args.memberIds],
-      isGroup: true,
-      groupName: args.groupName,
-      lastMessageTime: Date.now(),
-    });
+    const conversation = await ctx.db
+      .query("conversations")
+      .filter((q) => q.eq("_id", args.conversationId))
+      .first();
+    return conversation;
   },
 });

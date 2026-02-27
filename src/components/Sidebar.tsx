@@ -192,6 +192,10 @@ export default function Sidebar({
                           {convo.lastMessage
                             ? convo.lastMessage.isDeleted
                               ? "This message was deleted"
+                              : convo.lastMessage.audioStorageId
+                              ? "🎤 Voice message"
+                              : convo.lastMessage.imageStorageId
+                              ? "📷 Photo"
                               : convo.lastMessage.content || "📷 Photo"
                             : "No messages yet"}
                         </p>

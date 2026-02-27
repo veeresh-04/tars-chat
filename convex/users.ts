@@ -66,6 +66,7 @@ export const getUserByClerkId = query({
       .first();
   },
 });
+
 export const updateBio = mutation({
   args: { clerkId: v.string(), bio: v.string() },
   handler: async (ctx, args) => {
@@ -97,5 +98,13 @@ export const getSharedPhotos = query({
       .collect();
 
     return messages.filter((m) => m.imageStorageId && !m.isDeleted);
+  },
+});
+
+export const getMultipleUsers = query({
+  args: { userIds: v.array(v.string()) },
+  handler: async (ctx, args) => {
+    const users = await ctx.db.query("users").collect();
+    return users.filter((u) => args.userIds.includes(u.clerkId));
   },
 });

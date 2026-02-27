@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
+import { generateEncryptionKey, bytesToBase64 } from "@/lib/encryption";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,10 +38,12 @@ export default function CreateGroupDialog({
 
   const handleCreate = async () => {
     if (!groupName.trim() || selectedIds.length < 2) return;
+    const encryptionKey = generateEncryptionKey();
     const id = await createGroup({
       creatorId: currentUserId,
       memberIds: selectedIds,
       groupName: groupName.trim(),
+      encryptionKey: bytesToBase64(encryptionKey),
     });
     onGroupCreated(id);
     onClose();

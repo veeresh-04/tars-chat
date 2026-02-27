@@ -17,6 +17,7 @@ export default defineSchema({
     isGroup: v.boolean(),
     groupName: v.optional(v.string()),
     lastMessageTime: v.number(),
+    encryptionKey: v.optional(v.string()), // Base64 encoded shared secret
   }).index("by_last_message", ["lastMessageTime"]),
 
   messages: defineTable({
@@ -28,6 +29,12 @@ export default defineSchema({
     v.object({ emoji: v.string(), userId: v.string() })
   ),
   imageStorageId: v.optional(v.id("_storage")),
+  audioStorageId: v.optional(v.id("_storage")),
+  audioDuration: v.optional(v.number()),
+  messageType: v.optional(v.string()), // "text", "audio", "image"
+  isEncrypted: v.optional(v.boolean()),
+  encryptedContent: v.optional(v.string()),
+  encryptionNonce: v.optional(v.string()),
   replyToId: v.optional(v.id("messages")),
 }).index("by_conversation", ["conversationId"]),
 

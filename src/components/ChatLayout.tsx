@@ -5,6 +5,7 @@ import { useUser } from "@clerk/nextjs";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { Id } from "../../convex/_generated/dataModel";
+import { generateEncryptionKey, bytesToBase64 } from "@/lib/encryption";
 import UserSync from "./UserSync";
 import Sidebar from "./Sidebar";
 import ChatWindow from "./ChatWindow";
@@ -19,9 +20,11 @@ export default function ChatLayout() {
 
   const handleSelectUser = async (otherClerkId: string) => {
     if (!user) return;
+    const encryptionKey = generateEncryptionKey();
     const convoId = await getOrCreate({
       currentUserId: user.id,
       otherUserId: otherClerkId,
+      encryptionKey: bytesToBase64(encryptionKey),
     });
     setActiveConversationId(convoId);
     setShowChat(true);
