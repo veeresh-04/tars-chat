@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatLastSeen } from "@/lib/formatTime";
 import { Pencil, Check, X, ImageIcon } from "lucide-react";
+import { Id } from "../../convex/_generated/dataModel";
 
 interface UserProfileDialogProps {
   open: boolean;
@@ -17,8 +18,12 @@ interface UserProfileDialogProps {
   currentUserId: string;
 }
 
-function ProfileImage({ storageId }: { storageId: string }) {
-  const url = useQuery(api.messages.getImageUrl, { storageId: storageId as any });
+interface ProfileImageProps {
+  storageId: Id<"_storage">;
+}
+
+function ProfileImage({ storageId }: ProfileImageProps) {
+  const url = useQuery(api.messages.getImageUrl, { storageId });
   if (!url) return <div className="w-20 h-20 bg-muted animate-pulse rounded-lg" />;
   return (
     <img
@@ -132,9 +137,11 @@ export default function UserProfileDialog({
               </div>
               {sharedPhotos && sharedPhotos.length > 0 ? (
                 <div className="grid grid-cols-3 gap-2">
-                  {sharedPhotos.slice(0, 9).map((msg) => (
-                    <ProfileImage key={msg._id} storageId={msg.imageStorageId as string} />
-                  ))}
+                  {sharedPhotos.slice(0, 9).map((msg) =>
+                    msg.imageStorageId ? (
+                      <ProfileImage key={msg._id} storageId={msg.imageStorageId} />
+                    ) : null
+                  )}
                 </div>
               ) : (
                 <p className="text-sm text-muted-foreground text-center py-4">

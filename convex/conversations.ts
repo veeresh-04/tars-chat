@@ -118,31 +118,6 @@ export const getUserConversations = query({
   },
 });
 
-export const markAsRead = mutation({
-  args: {
-    conversationId: v.id("conversations"),
-    userId: v.string(),
-  },
-  handler: async (ctx, args) => {
-    const existing = await ctx.db
-      .query("readReceipts")
-      .withIndex("by_conversation_user", (q) =>
-        q.eq("conversationId", args.conversationId).eq("userId", args.userId)
-      )
-      .first();
-
-    if (existing) {
-      await ctx.db.patch(existing._id, { lastReadTime: Date.now() });
-    } else {
-      await ctx.db.insert("readReceipts", {
-        conversationId: args.conversationId,
-        userId: args.userId,
-        lastReadTime: Date.now(),
-      });
-    }
-  },
-});
-
 export const getReadReceipts = query({
   args: { conversationId: v.id("conversations") },
   handler: async (ctx, args) => {
@@ -156,12 +131,8 @@ export const getReadReceipts = query({
 });
 
 export const getConversationById = query({
-  args: { conversationId: v.string() },
+  args: { conversationId: v.id("conversations") },
   handler: async (ctx, args) => {
-    const conversation = await ctx.db
-      .query("conversations")
-      .filter((q) => q.eq("_id", args.conversationId))
-      .first();
-    return conversation;
+    return await ctx.db.get(args.conversationId);
   },
 });

@@ -155,7 +155,7 @@ export default function ChatWindow({
   const deleteMessage = useMutation(api.messages.deleteMessage);
   const toggleReaction = useMutation(api.messages.toggleReaction);
   const setTyping = useMutation(api.messages.setTyping);
-  const markAsRead = useMutation(api.conversations.markAsRead);
+  const markAsRead = useMutation(api.messages.markAsRead);
   const generateUploadUrl = useMutation(api.messages.generateUploadUrl);
   const sendImageMessage = useMutation(api.messages.sendImageMessage);
 
@@ -183,6 +183,15 @@ export default function ChatWindow({
   useEffect(() => {
     markAsRead({ conversationId, userId: currentUserId });
   }, [conversationId, currentUserId, markAsRead]);
+
+  // Cleanup image preview URL on unmount or when clearing preview
+  useEffect(() => {
+    return () => {
+      if (imagePreview) {
+        URL.revokeObjectURL(imagePreview);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (isAtBottom && scrollRef.current) {
@@ -276,6 +285,10 @@ export default function ChatWindow({
         body: audioBlob,
       });
 
+      if (!result.ok) {
+        throw new Error(`Upload failed with status ${result.status}`);
+      }
+
       console.log('[ChatWindow] Fetch response status:', result.status);
       const { storageId } = await result.json();
       console.log('[ChatWindow] Got storage ID:', storageId);
@@ -355,19 +368,34 @@ export default function ChatWindow({
         headers: { "Content-Type": imageFile.type },
         body: imageFile,
       });
+
+      if (!result.ok) {
+        throw new Error(`Upload failed with status ${result.status}`);
+      }
+
       const { storageId } = await result.json();
       await sendImageMessage({ conversationId, senderId: currentUserId, storageId });
+      // Clean up object URL to prevent memory leak
+      if (imagePreview) {
+        URL.revokeObjectURL(imagePreview);
+      }
       setImagePreview(null);
       setImageFile(null);
       setIsAtBottom(true);
     } catch (err) {
-      console.error("Upload failed", err);
+      const message = err instanceof Error ? err.message : "Image upload failed";
+      setEncryptionError(message);
+      console.error("Upload error:", err);
     } finally {
       setUploading(false);
     }
   };
 
   const cancelImage = () => {
+    // Revoke the preview URL to prevent memory leak
+    if (imagePreview) {
+      URL.revokeObjectURL(imagePreview);
+    }
     setImagePreview(null);
     setImageFile(null);
     if (fileInputRef.current) fileInputRef.current.value = "";
@@ -392,7 +420,7 @@ export default function ChatWindow({
                 <Avatar className="w-10 h-10">
                   <AvatarImage src={!thisConvo.isGroup ? otherUser?.imageUrl : undefined} />
                   <AvatarFallback>
-                    {thisConvo.isGroup ? <Users className="w-5 h-5" /> : otherUser?.name[0]}
+                    {thisConvo.isGroup ? <Users className="w-5 h-5" /> : (otherUser?.name?.[0] || "?")}
                   </AvatarFallback>
                 </Avatar>
                 {!thisConvo.isGroup && (
@@ -401,7 +429,7 @@ export default function ChatWindow({
               </div>
               <div className="text-left">
                 <p className="font-semibold text-sm">
-                  {thisConvo.isGroup ? thisConvo.groupName : otherUser?.name}
+                  {thisConvo.isGroup ? thisConvo.groupName : (otherUser?.name || "Unknown User")}
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {thisConvo.isGroup
@@ -453,7 +481,7 @@ export default function ChatWindow({
                 {/* Reply preview */}
                 {repliedMsg && (
                   <div className={`text-xs px-3 py-1 mb-1 rounded-lg border-l-2 border-primary bg-muted/50 max-w-xs truncate ${isMe ? "self-end" : "self-start"}`}>
-                    <span className="font-medium">{repliedMsg.senderId === currentUserId ? "You" : otherUser?.name}</span>
+                    <span className="font-medium">{repliedMsg.senderId === currentUserId ? "You" : (otherUser?.name || "User")}</span>
                     <p className="truncate text-muted-foreground">{repliedMsg.isDeleted ? "Deleted message" : repliedMsg.content || "📷 Photo"}</p>
                   </div>
                 )}
@@ -566,7 +594,7 @@ export default function ChatWindow({
               <span className="w-2 h-2 bg-muted-foreground rounded-full animate-bounce [animation-delay:150ms]" />
               <span className="w-2 h-2 bg-muted-foreground rounded-full animate-bounce [animation-delay:300ms]" />
             </div>
-            <span className="text-xs">{otherUser?.name} is typing...</span>
+            <span className="text-xs">{(otherUser?.name || "User")} is typing...</span>
           </div>
         )}
       </div>
